@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 480" role="img" aria-labelledby="title desc">
+  <title id="title">TaxMuncher system diagram</title>
+  <desc id="desc">The Expo app signs in and saves receipts directly to Supabase. For optional photo analysis, the app sends an image and session token to Express. Express checks the session with Supabase Auth and calls Gemini. The user reviews the returned fields before saving.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 L9 5 L1 9" fill="none" stroke="#82502f" stroke-width="1.6"/>
+    </marker>
+    <style>
+      text { font-family: system-ui, sans-serif; fill: #322820; }
+      .name { font-size: 23px; font-weight: 700; }
+      .detail { font-size: 16px; }
+      .label { font-size: 15px; fill: #663e26; }
+      .card { fill: #fff; stroke: #bd9b83; stroke-width: 1.5; }
+      .wire { fill: none; stroke: #82502f; stroke-width: 2; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="920" height="480" rx="18" fill="#faf6f0"/>
+  <g>
+    <rect class="card" x="28" y="36" width="258" height="261" rx="14"/>
+    <text class="name" x="50" y="78">Expo app</text>
+    <text class="detail" x="50" y="110">Web · Android · iOS</text>
+    <path d="M50 132 H260" stroke="#dccabc"/>
+    <text class="detail" x="50" y="166">Enter or photograph a receipt</text>
+    <text class="detail" x="50" y="202">Review fields and save</text>
+    <text class="detail" x="50" y="238">Search receipts and total</text>
+    <text class="detail" x="50" y="260">sales tax by year</text>
+    <rect class="card" x="548" y="22" width="344" height="125" rx="14"/>
+    <text class="name" x="570" y="58">Supabase</text>
+    <text class="detail" x="570" y="85">Auth · PostgreSQL · Storage</text>
+    <text class="detail" x="570" y="115">Accounts, receipt rows and photos</text>
+    <rect class="card" x="548" y="222" width="344" height="88" rx="14"/>
+    <text class="name" x="570" y="259">Express API</text>
+    <text class="detail" x="570" y="287">Authenticated photo analysis</text>
+    <rect class="card" x="548" y="382" width="344" height="74" rx="14"/>
+    <text class="name" x="570" y="425">Google Gemini</text>
+  </g>
+  <g>
+    <path class="wire" d="M292 90 H541" marker-start="url(#arrow)"/>
+    <text class="label" x="417" y="74" text-anchor="middle">Sign in · read and save</text>
+    <path class="wire" d="M292 249 H541"/>
+    <text class="label" x="417" y="234" text-anchor="middle">Photo + session token</text>
+    <path class="wire" d="M542 278 H293"/>
+    <text class="label" x="417" y="302" text-anchor="middle">Editable receipt fields</text>
+    <path class="wire" d="M570 215 V155"/>
+    <text class="label" x="587" y="190">Verify session with Auth</text>
+    <path class="wire" d="M570 317 V374" marker-start="url(#arrow)"/>
+    <text class="label" x="587" y="353">Receipt image ↔ structured fields</text>
+  </g>
+</svg>

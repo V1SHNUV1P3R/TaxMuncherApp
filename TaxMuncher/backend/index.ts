@@ -1,18 +1,21 @@
 // ============================================================================
 // 1. IMPORTS: Bring in the libraries we installed via npm
 // ============================================================================
-import { resolve } from "node:path";
 import cors from "cors"; // Middleware that allows your Expo frontend to talk to this backend without getting blocked
 import dotenv from "dotenv"; // Loads secret variables from your .env file into process.env
 import express from "express"; // Web framework that handles HTTP requests and API routes
-import multer from "multer";
 import { rateLimit } from "express-rate-limit";
+import multer from "multer";
+import { resolve } from "node:path";
 import { extractWithGemini } from "../utils/gemini";
 
 // ============================================================================
 // 2. CONFIGURATION & MIDDLEWARE: Prepare the server before handling routes
 // ============================================================================
 
+// Loads backend/.env, including GEMINI_API_KEY and GEMINI_MODEL.
+// This server owns the Google credential; the mobile app sends its session token.
+// Restart the backend after changing these values.
 // Reads your .env file and makes SUPABASE_URL, SUPABASE_KEY, and PORT available
 dotenv.config({ path: resolve(__dirname, ".env") });
 
@@ -82,11 +85,17 @@ app.get("/api/health", async (_req, res) => {
 });
 
 // ============================================================================
+// AI upload intake: multer decodes multipart FormData into req.file.
+// memoryStorage keeps the uploaded bytes in RAM instead of writing a photo file.
+// Accept one file named "image", up to 8 MB, and no extra text fields.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 8 * 1024 * 1024, files: 1, fields: 0 },
 }).single("image");
 
+// Identify supported image formats from their opening bytes, rather than
+// trusting the filename or Content-Type supplied by the phone. These are basic
+// format checks, not a complete image decoder. MIME is the format label.
 function receiptMimeType(image: Buffer) {
   if (image.subarray(0, 3).toString("hex") === "ffd8ff") return "image/jpeg";
   if (image.subarray(0, 8).toString("hex") === "89504e470d0a1a0a")
@@ -103,8 +112,13 @@ function receiptMimeType(image: Buffer) {
     return "image/heic";
 }
 
+// Receipt pipeline, in order: rate limit -> verify user -> read upload ->
+// check image/configuration -> ask Gemini -> return JSON. next() advances to
+// the next handler; an early response ends the request at that stage.
 app.post(
   "/api/receipts/analyze",
+  // At most 10 requests per minute per IP with the default limiter settings.
+  // This limits repeated AI requests; it is separate from Google API quotas.
   rateLimit({
     windowMs: 60_000,
     limit: 10,
@@ -112,6 +126,8 @@ app.post(
     message: { error: "Too many receipt requests. Try again in a minute." },
   }),
   async (req, res, next) => {
+    // First check the header shape, then ask Supabase whether the token
+    // belongs to a valid signed-in user. A header alone is not proof of identity.
     const authorization = req.get("authorization") ?? "";
     if (!/^Bearer [\w.-]+$/i.test(authorization)) {
       res.status(401).json({ error: "Sign in to analyze receipts." });
@@ -126,6 +142,7 @@ app.post(
         redirect: "error",
         signal: AbortSignal.timeout(5000),
       });
+      // Only the authentication status is needed, so discard the response body.
       await response.body?.cancel();
       if (!response.ok) {
         if (response.status !== 401 && response.status !== 403)
@@ -142,6 +159,7 @@ app.post(
     next();
   },
   (req, res, next) => {
+    // Convert multer failures into JSON that the app can display.
     upload(req, res, (error) => {
       if (error) {
         res.status(error.code === "LIMIT_FILE_SIZE" ? 413 : 400).json({
@@ -165,6 +183,8 @@ app.post(
         .json({ error: "Choose a JPEG, PNG, WebP, or HEIC image." });
       return;
     }
+    // Only call Google after the user and upload pass their checks.
+    // These settings are read by the server, not from the phone environment.
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     const model = process.env.GEMINI_MODEL?.trim();
     if (!apiKey || !model) {
@@ -179,16 +199,22 @@ app.post(
           apiKey,
           model,
           mimeType,
+          // Encode the uploaded bytes for Gemini's inline image input.
           data: image.toString("base64"),
         }),
       );
-    } catch {
-      res
-        .status(502)
-        .json({
-          error:
-            "Gemini could not analyze this receipt. Try again or enter its details manually.",
-        });
+    } catch (error) {
+      // Includes Google service errors (such as 503 high demand), malformed JSON,
+      // and rejected receipt fields. Keep diagnostics in the backend terminal;
+      // the app receives a generic 502 message. This handler adds no retry loop.
+      console.error(
+        "Receipt analysis failed:",
+        error instanceof Error ? error.message : String(error),
+      );
+      res.status(502).json({
+        error:
+          "Gemini could not analyze this receipt. Try again or enter its details manually.",
+      });
     }
   },
 );

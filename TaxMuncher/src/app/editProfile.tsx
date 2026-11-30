@@ -7,9 +7,13 @@ import MyButton from "@/src/components/MyButton";
 import { supabase } from "@/utils/supabase";
 export default function EditProfile() {
   const { session } = useAuth();
+  const needsPassword =
+    session?.user.user_metadata?.profile_completed === false;
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -39,6 +43,20 @@ export default function EditProfile() {
   }, [session]);
   async function save() {
     if (!session) return;
+    if (needsPassword && !password) {
+      setMessage(
+        "Create a password with at least 8 characters to finish signing up.",
+      );
+      return;
+    }
+    if (password && password.length < 8) {
+      setMessage("Use a password with at least 8 characters.");
+      return;
+    }
+    if (password !== confirmPassword) {
+      setMessage("The passwords do not match.");
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await supabase.from("Profiles").upsert({
@@ -48,9 +66,20 @@ export default function EditProfile() {
         phone_number: phone.trim(),
       });
       if (error) throw error;
-      router.back();
+      const { error: authError } = await supabase.auth.updateUser({
+        ...(password ? { password } : {}),
+        data: {
+          ...session.user.user_metadata,
+          profile_completed: true,
+        },
+      });
+      if (authError) throw authError;
+      if (needsPassword) router.replace("/tabs/profile");
+      else router.back();
     } catch {
-      setMessage("Your profile could not be saved. Please try again.");
+      setMessage(
+        "Your profile or password could not be saved. Please try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -82,9 +111,38 @@ export default function EditProfile() {
               value={phone}
               onChangeText={setPhone}
             />
+            <TextField
+              placeholder={needsPassword ? "Create password" : "New password"}
+              value={password}
+              onChangeText={setPassword}
+              editable={!busy}
+              autoComplete="new-password"
+              isPassword
+            />
+            <TextField
+              placeholder="Confirm password"
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              editable={!busy}
+              autoComplete="new-password"
+              isPassword
+            />
+            <Notice
+              text={
+                needsPassword
+                  ? "Create a password of at least 8 characters to finish setting up your account."
+                  : "Leave both password fields blank to keep your current password."
+              }
+            />
           </Card>
           <MyButton
-            title={busy ? "Saving..." : "Save profile"}
+            title={
+              busy
+                ? "Saving..."
+                : needsPassword
+                  ? "Finish sign up"
+                  : "Save profile"
+            }
             disabled={busy}
             onPress={save}
           />

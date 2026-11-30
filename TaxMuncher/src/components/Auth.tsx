@@ -50,6 +50,7 @@ export default function Auth() {
       }
       if (!signingUp && error?.code === "user_not_found") {
         setMode("signUp");
+        setPassword("");
         setMessage("Create an account with this email before signing in.");
         return;
       }
@@ -64,7 +65,7 @@ export default function Auth() {
         setMode("signIn");
         setPassword("");
         setMessage(
-          "If you already have an account, sign in with your existing password. For a new account, check your email to confirm it before signing in.",
+          "Automatic sign-in was unavailable. Sign in with your email and password.",
         );
       }
     } catch (e) {
@@ -95,8 +96,7 @@ export default function Auth() {
       />
       {signingUp && (
         <Label muted>
-          New here? Sign up with an email address and a password of at least 8
-          characters.
+          Use at least 8 characters for your password.
         </Label>
       )}
       <MyButton
@@ -112,6 +112,7 @@ export default function Auth() {
         disabled={busy}
         onPress={() => {
           setMode(signingUp ? "signIn" : "signUp");
+          setPassword("");
           setMessage("");
         }}
       />

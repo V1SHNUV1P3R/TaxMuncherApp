@@ -21,6 +21,7 @@ export type Receipt = {
 
   image_url?: string;
 
+  // Optional history flag: AI filled this receipt; this does not certify accuracy.
   ai_processed?: boolean;
 
   created_at?: string;

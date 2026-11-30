@@ -22,8 +22,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((saved) => {
+    AsyncStorage.getItem(STORAGE_KEY).then((saved) => {
         if (active && (saved === "dark" || saved === "light"))
           setThemeType(saved);
       })

@@ -58,6 +58,8 @@ test("dates reject rollover and accept leap days", () => {
   assert.equal(isValidDate("2024-02-29"), true);
   assert.equal(isValidDate("2026-1-1"), false);
 });
+// This uses invented data to test the AI response validator without contacting
+// Google. It does not test photo uploads, model access, or recognition accuracy.
 test("AI payloads must include typed amounts and bounded confidence", () => {
   const valid = { ...receipt(), notes: "", confidence: 90 };
   assert.equal(validateAnalysis(valid).sales_tax, 0.1);

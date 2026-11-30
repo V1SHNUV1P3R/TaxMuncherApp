@@ -1,14 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, ScrollView, Text, Platform } from "react-native";
-import * as ImagePicker from "expo-image-picker";
-import { File, Paths } from "expo-file-system";
-import { router } from "expo-router";
-import { Screen, Title, Card, Heading, Label, Notice, Loading } from "./ui";
-import TextField from "./TextField";
-import MyButton from "./MyButton";
-import { useTheme } from "./ThemeProvider";
-import { useAuth } from "./AuthProvider";
-import { useBackHandler } from "./useBackHandler";
+// AI entry point: this screen captures a photo and asks receiptAIService
+// for suggested values. The backend calls Gemini; saving remains a separate step.
+import { AI_ENABLED, analyzeReceipt } from "@/src/services/receiptAIService";
 import {
   createReceipt,
   DEMO_PROFILE,
@@ -16,17 +8,23 @@ import {
   updateReceipt,
 } from "@/src/services/receiptService";
 import {
-  AI_ENABLED,
-  analyzeReceipt,
-  recognizeReceiptText,
-} from "@/src/services/receiptAIService";
-import {
   CATEGORIES,
   isValidDate,
-  parseAmount,
   localDate,
+  parseAmount,
 } from "@/src/services/receiptValidation";
 import { supabase } from "@/utils/supabase";
+import { File, Paths } from "expo-file-system";
+import * as ImagePicker from "expo-image-picker";
+import { router } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Image, Platform, Pressable, ScrollView, Text } from "react-native";
+import { useAuth } from "./AuthProvider";
+import MyButton from "./MyButton";
+import TextField from "./TextField";
+import { useTheme } from "./ThemeProvider";
+import { Card, Heading, Label, Loading, Notice, Screen, Title } from "./ui";
+import { useBackHandler } from "./useBackHandler";
 const empty = {
   merchant_name: "",
   purchase_date: new Date().toISOString().slice(0, 10),
@@ -49,13 +47,16 @@ export default function ReceiptForm({ id }: { id?: string }) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [mimeType, setMimeType] = useState("image/jpeg");
   const [saving, setSaving] = useState(false);
+  // busy tracks an AI scan; saving tracks storing a receipt after review.
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [raw, setRaw] = useState("");
+  // Records whether AI has filled the form, not whether its values are correct.
   const [processed, setProcessed] = useState(false);
   const [dirty, setDirty] = useState(false);
   const savingRef = useRef(false);
-  useBackHandler(dirty, savingRef);
+  const disableBackPrevention = useBackHandler(dirty, saving, () =>
+    setDirty(false),
+  );
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -113,59 +114,68 @@ export default function ReceiptForm({ id }: { id?: string }) {
       const result = camera
         ? await ImagePicker.launchCameraAsync({
             mediaTypes: ["images"],
-            quality: 0.8,
+            quality: 0.85,
           })
         : await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ["images"],
-            quality: 0.8,
+            quality: 0.85,
           });
-      if (!result.canceled) {
-        setImage(result.assets[0].uri);
-        setMimeType(result.assets[0].mimeType || "image/jpeg");
-        setProcessed(false);
-        setRaw("");
-        setDirty(true);
+
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      setImage(asset.uri);
+      setMimeType(asset.mimeType || "image/jpeg");
+      // A new photo has not been analyzed yet, even if an older one was.
+      setProcessed(false);
+      setDirty(true);
+
+      // Selection automatically starts a scan when a backend URL is configured.
+      // asset.uri is a photo location; the upload service reads its contents.
+      if (AI_ENABLED) {
+        await autoFillFromPhoto(asset.uri);
       }
     } catch {
       setError("The photo could not be opened. Please try again.");
     }
   }
-  async function extract(ai: boolean) {
-    if (!image) return;
+
+  // Used both after choosing a photo and by the Re-scan with AI button.
+  async function autoFillFromPhoto(uri: string) {
     setBusy(true);
     setError("");
     try {
-      if (ai) {
-        const r = await analyzeReceipt(image, session?.access_token);
-        setForm({
-          ...r,
-          subtotal: String(r.subtotal),
-          sales_tax: String(r.sales_tax),
-          total: String(r.total),
-          notes: r.notes || "",
-        });
-        setProcessed(true);
-        setDirty(true);
-        setError(
-          "Review every extracted field before saving. Confidence: " +
-            r.confidence +
-            "%.",
-        );
-      } else {
-        const text = await recognizeReceiptText(image);
-        if (!text.trim())
-          throw new Error(
-            "No text was found. Try a clearer photo or enter the details manually.",
-          );
-        setRaw(text);
-      }
+      // Pass the current Supabase token so our backend can verify the user.
+      // Await pauses this function until fields arrive or an error is thrown.
+      const analysis = await analyzeReceipt(uri, session?.access_token);
+      // Preserve previous text when AI returns an empty string. Amounts are
+      // always replaced and formatted as strings with two decimal places for inputs.
+      setForm((prev) => ({
+        ...prev,
+        merchant_name: analysis.merchant_name || prev.merchant_name,
+        purchase_date: analysis.purchase_date || prev.purchase_date,
+        subtotal: analysis.subtotal.toFixed(2),
+        sales_tax: analysis.sales_tax.toFixed(2),
+        total: analysis.total.toFixed(2),
+        payment_method: analysis.payment_method || prev.payment_method,
+        category: analysis.category || prev.category,
+        notes: analysis.notes || prev.notes,
+      }));
+      // Fill the editable form; do not automatically save the extracted values.
+      setProcessed(true);
+      setDirty(true);
+      setError(
+        "Auto-filled (confidence " +
+          analysis.confidence +
+          "%). Review before saving.",
+      );
     } catch (e) {
       setError(
         e instanceof Error
           ? e.message
-          : "Receipt scanning failed. Manual entry is available.",
+          : "Auto-fill failed. Enter details manually.",
       );
     } finally {
+      // Re-enable controls whether the scan succeeded or failed.
       setBusy(false);
     }
   }
@@ -254,6 +264,7 @@ export default function ReceiptForm({ id }: { id?: string }) {
         ...amounts,
         merchant_name: form.merchant_name.trim(),
         image_url: imageURL,
+        // Save the AI-used flag alongside the user-reviewed receipt details.
         ai_processed: processed,
       };
       if (id) await updateReceipt(id, data);
@@ -263,6 +274,7 @@ export default function ReceiptForm({ id }: { id?: string }) {
           profile_id: session?.user.id || DEMO_PROFILE,
         });
       setDirty(false);
+      disableBackPrevention();
       router.back();
     } catch (e) {
       savingRef.current = false;
@@ -298,12 +310,13 @@ export default function ReceiptForm({ id }: { id?: string }) {
         title={id ? "Edit your receipt" : "One less loose receipt."}
         subtitle="Save the details now. Keep a clearer picture for tax time."
       />
-      {!!error && <Notice text={error} />}
       <Card>
         <Heading>Start with a photo</Heading>
         <Label muted>
           Attach a receipt, then enter or review its details below.
         </Label>
+        {busy && <Label muted>Scanning receipt with Gemini OCR...</Label>}
+        {!!error && <Notice text={error} />}
         {!!image && (
           <Image
             source={{ uri: image }}
@@ -322,45 +335,19 @@ export default function ReceiptForm({ id }: { id?: string }) {
           onPress={() => pick(false)}
           disabled={busy || saving}
         />
-        {!!image && (
-          <>
-            <MyButton
-              title={busy ? "Reading receipt..." : "Read text on device"}
-              secondary
-              disabled={busy || saving}
-              onPress={() => extract(false)}
-            />
-            {AI_ENABLED && session && (
-              <MyButton
-                title="Fill with AI"
-                disabled={busy || saving}
-                onPress={() => extract(true)}
-              />
-            )}
-          </>
+        {!!image && AI_ENABLED && (
+          <MyButton
+            title={busy ? "Scanning receipt..." : "Re-scan with AI"}
+            secondary
+            disabled={busy || saving}
+            onPress={() => autoFillFromPhoto(image)}
+          />
         )}
         <Label muted>
           {AI_ENABLED
-            ? session
-              ? "AI auto-fill sends your photo to Google Gemini. Review the results before saving."
-              : "Sign in to use AI auto-fill."
+            ? "AI auto-fill sends your photo to Google Gemini. Review the results before saving."
             : "You can enter receipt details manually."}
         </Label>
-        {!!raw && (
-          <Card accent>
-            <Heading>Recognized text</Heading>
-            <Text
-              selectable
-              style={{ color: theme.primaryText, lineHeight: 22 }}
-            >
-              {raw}
-            </Text>
-            <Label muted>
-              Use the text above to fill in the receipt. Check all amounts
-              against your photo.
-            </Label>
-          </Card>
-        )}
       </Card>
       <Card>
         <Heading>Receipt details</Heading>
@@ -429,7 +416,6 @@ export default function ReceiptForm({ id }: { id?: string }) {
           editable={!saving}
         />
       </Card>
-      {!!error && <Notice text={error} />}
       <MyButton
         title={
           saving ? "Saving receipt..." : id ? "Save changes" : "Save receipt"

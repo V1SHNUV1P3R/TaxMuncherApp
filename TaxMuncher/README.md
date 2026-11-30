@@ -1,71 +1,49 @@
 # TaxMuncher
+## An AI-powered mobile app that scans your paper-receipts and automates the bookkeeping.
 
-A mobile receipt and sales tax tracking prototype built with Expo SDK 58. The interface uses rust `#A55226`, orange `#D07335`, amber `#DB8A45`, and sand `#ECB36F`, with warm light and dark appearances.
+## The problem
 
-## Run
+An average household makes at least roughly 200 purchases a month. Every purchase includes sales tax and usually people do not track the exact amount of sales tax paid and do not account during the tax filing but by accounting the sales tax, a person can deduct their total yearly sales tax during their tax filings. This project is supposed to help the user have the ability to reduce their taxes from their paper receipts by tracking the sales tax over the year. By automating the book-keeping, they don't need to carry a lot of paper around and manually track the sales tax that they paid, saving time and resources.
 
-Use Node 22.13 or newer (Node 24 is supported by the development scripts).
+## How it works
 
-```sh
-npm install
-npm start
-# or: npm run web
-```
+The app will start by having the user make an account, which the user has their own database to add their receipts. When a user presses the "Add receipt" button The user can either manually add their details, or take a photo of the receipt, then the photo is then sent to an OCR provided by an AI. Which is then automatically transferred to the details, allowing the user to review for mistakes if the AI made any. Once they've reviewed, the user can add it to their database. As the year progresses and purchases start rising, the database will store all of the user's receipts, and when tax season comes, they're able to provide a full CSV so that they can input the sales tax as a deductible on their tax filings.
 
-The app opens to Overview. Without a signed-in account, receipts are saved locally with AsyncStorage. Add receipts manually, attach photos, edit or delete records, search and filter the library, and inspect the Tax summary tab. The optional sample receipts are explicitly labeled and included in local totals. Signing in keeps cloud and local records separate; it does not migrate local receipts.
+## Tech Stack
 
-## Native receipt recognition
+Frontend: Typescript(Expo React Native)
+Backend: Javascript(health.test) + Typescript
+Database: Supabase
+AI: Google AI Studio(Hydrogen-4)
 
-`@react-native-ml-kit/text-recognition` provides Google ML Kit OCR, and `expo-dev-client` is installed for development builds. It is loaded only when recognition is requested on native platforms. OCR displays recognized text for review; it does not invent amounts or claim to determine tax eligibility.
 
-```sh
-npx expo run:android
-# On a Mac with Xcode:
-npx expo run:ios
-```
 
-These commands generate native projects and require the relevant Android/iOS tooling. Expo Go and web support manual entry and photo attachment; on-device OCR requires a custom native build. Device camera permissions are configured through the Expo ImagePicker plugin. Camera/OCR behavior still needs verification on physical devices.
+## HOW TO USE:
 
-## Gemini receipt auto-fill
+Prerequisites:
 
-The Expo app sends the receipt photo to the Express backend when a signed-in user selects **Fill with AI**. The backend verifies the Supabase access token, rate-limits requests, accepts one image up to 8 MB, and returns validated receipt fields from Gemini for review.
+- DOWNLOAD Expo Go(For testing)
+- Create an account on Expo Go
 
-1. Set `GEMINI_API_KEY` and `GEMINI_MODEL` in `backend/.env`. Use a Gemini model that supports image input and structured output, such as `gemini-3.8-flash`. Keep the API key in the backend environment.
-2. Run `npm run backend` from the repo root.
-3. Set `EXPO_PUBLIC_RECEIPT_AI_URL=http://localhost:3000/api/receipts/analyze` in the root `.env.local` for local web testing. On a physical phone, replace `localhost` with the backend computer’s LAN IP. Restart Expo after changing the URL. Use HTTPS for a deployed backend.
-4. Sign in, attach a sample receipt, and select **Fill with AI**. Review the extracted merchant, date, and amounts before saving.
+1. Clone the repo
+2. In the terminal, CD into the project folder and run: "npm install"
+3. cd into the backend and run: "cd backend" and then "npm install"
+4. Get the keys(Will not share here for security reasons, Directly message me for keys)
+5. Run the servers
 
-## Account backend
+5a. From the project root, run `npm run backend`.
+5b. For a local backend, connect the phone and computer to the same Wi-Fi. In the project root's `.env.local`, set `EXPO_PUBLIC_RECEIPT_AI_URL=http://<computer-wifi-ip>:3000/api/receipts/analyze` using the computer's current Wi-Fi IPv4 address. Update it when that address changes.
+5c. In a second terminal at the project root, run `npx expo start --tunnel`. This tunnel serves the app. Receipt scans connect directly to the backend address in `.env.local`.
 
-The existing Supabase integration uses `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` (or `EXPO_PUBLIC_SUPABASE_ANON_KEY`). With no configured backend, the local prototype still opens. Keys are not logged.
+The QR Code will be created, and then you can tunnel into the app.
 
-Cloud functionality expects the existing `receipts` table (fields in `src/data/receiptData.tsx`), the case-sensitive `Profiles` table (`id`, `first_name`, `last_name`, `phone_number`), and a `receipt-images` storage bucket. Receipt images retain the existing public URL storage contract. Before storing real receipts, configure appropriate table ownership policies and bucket access; a private bucket with signed URLs is preferable for sensitive documents. No remote schema, policies, data, or bucket settings were changed or verified in this work.
 
-## Tax summary
+## Project Roadmap
 
-Totals sum saved sales tax in integer cents to avoid floating point accumulation, with purchase-year and category breakdowns. Additions, edits, and deletions refresh when screens receive focus. CSV text can be shared using the native share sheet. These are tracked sales tax amounts for eligibility review, not guaranteed deductions, tax savings, or refunds. No filing-specific deduction calculation is provided.
-
-## Checks
-
-```sh
-npm run typecheck
-npm run lint
-npm test
-npx expo install --check
-npx expo export --platform all
-```
-
-Tests cover cent-based totals, year/category filtering, changes to totals after edits/deletion, invalid currency/date input, and malformed AI output. Bundle export verifies compilation, not physical-device camera/OCR, live authentication, database permissions, or live AI behavior.
-
-Reference: [Expo SDK 58](https://docs.expo.dev/versions/v58.0.0/), [Expo Router migration](https://docs.expo.dev/router/migrate/sdk-55-to-56/), [ML Kit wrapper](https://github.com/a7medev/react-native-ml-kit), [Gemini structured output](https://ai.google.dev/gemini-api/docs/structured-output).
-
-## Previous verification on Expo SDK 57
-
-- `npm run typecheck`: passed.
-- `npm run lint`: passed.
-- `npm test`: all 5 tests passed.
-- `npx expo install --check`: dependencies are up to date for SDK 57.
-- `npx expo export --platform all --output-dir dist`: passed for Android, iOS, and web, including all 12 static web routes.
-- `npm audit fix`: applied compatible fixes; 15 dependency advisories remain (6 low, 2 moderate, 7 high). No forced major Expo upgrade or downgrade was applied.
-
-These checks do not substitute for visual testing, device camera/OCR tests, or live Supabase and AI integration tests.
+- [x] Fix receipt photo uploads on iPhone
+- [x] Connect the app to the backend
+- [x] Successfully analyze a receipt with Gemini
+- [x] Add comments explaining the AI code
+- [x] Test scanning with different receipt formats
+- [ ] Created the official Turmeric Icon
+- [ ] .csv file creation for taxes

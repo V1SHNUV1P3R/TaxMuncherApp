@@ -5,7 +5,7 @@
   "main": "index.ts",
   "scripts": {
     "start": "tsx index.ts",
-    "test": "tsx --test health.test.cjs"
+    "test": "tsx --test health.test.js"
   },
   "keywords": [],
   "author": "",

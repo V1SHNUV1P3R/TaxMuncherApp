@@ -30,7 +30,18 @@ export default function Index() {
   // Pulls the current user's Supabase session and loading status from your AuthProvider
   const { session } = useAuth();
 
-  if (session?.user) return <Redirect href="/tabs/profile" />;
+  if (session?.user) {
+    // Only accounts started under the old email-link flow still need a password.
+    return (
+      <Redirect
+        href={
+          session.user.user_metadata?.profile_completed === false
+            ? "/editProfile"
+            : "/tabs/profile"
+        }
+      />
+    );
+  }
 
   // If not loading and not logged in, render the welcome screen below:
   return (

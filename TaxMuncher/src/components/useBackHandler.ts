@@ -1,19 +1,22 @@
-import { usePreventRemove, useNavigation } from "expo-router/react-navigation";
+import { usePreventRemove } from "expo-router/react-navigation";
 import { Alert, Platform } from "react-native";
-import { RefObject } from "react";
+
 export function useBackHandler(
   isDirty: boolean,
-  isSavingRef: RefObject<boolean>,
+  isSaving: boolean,
+  onDiscard: () => void,
 ) {
-  const navigation = useNavigation();
-  usePreventRemove(isDirty, ({ data }) => {
-    if (isSavingRef.current) {
-      navigation.dispatch(data.action);
-      return;
+  return usePreventRemove(isDirty || isSaving, ({ repeat }) => {
+    if (isSaving) return;
+
+    function discard() {
+      onDiscard();
+      repeat();
     }
     if (Platform.OS === "web") {
-      if (window.confirm("Discard unsaved receipt changes?"))
-        navigation.dispatch(data.action);
+      if (window.confirm("Discard unsaved receipt changes?")) {
+        discard();
+      }
       return;
     }
     Alert.alert("Discard changes?", "Your unsaved changes will be lost.", [
@@ -21,7 +24,7 @@ export function useBackHandler(
       {
         text: "Discard",
         style: "destructive",
-        onPress: () => navigation.dispatch(data.action),
+        onPress: discard,
       },
     ]);
   });

@@ -1,4 +1,6 @@
 import type { Receipt } from "../data/receiptData";
+// Shared by Gemini's output schema, backend/client validation, and the form.
+// Keeping one list prevents those parts from disagreeing about valid categories.
 export const CATEGORIES = [
   "Grocery",
   "Food",
@@ -13,6 +15,8 @@ export const CATEGORIES = [
   "Clothing",
   "Other",
 ];
+// Pick reuses just the receipt fields the AI fills, then adds confidence.
+// This TypeScript type helps during development; it cannot validate network data.
 export type ReceiptAnalysis = Pick<
   Receipt,
   | "merchant_name"
@@ -24,9 +28,14 @@ export type ReceiptAnalysis = Pick<
   | "category"
   | "notes"
 > & { confidence: number };
+/** Check AI output at runtime on both the backend and the client.
+ * Passing these checks means the structure is usable, not that the receipt was
+ * read correctly. Confidence is the model's own estimate, not a measured accuracy.
+ */
 export function validateAnalysis(value: unknown): ReceiptAnalysis {
   if (!value || typeof value !== "object")
     throw new Error("The AI response was not a receipt.");
+  // Treat external data as unknown until its fields pass the checks below.
   const r = value as Record<string, unknown>;
   for (const key of [
     "merchant_name",
@@ -37,6 +46,7 @@ export function validateAnalysis(value: unknown): ReceiptAnalysis {
   ])
     if (typeof r[key] !== "string")
       throw new Error("The AI returned incomplete receipt fields.");
+  // Reject numeric strings, negative values, NaN, and Infinity.
   for (const key of ["subtotal", "sales_tax", "total", "confidence"])
     if (
       typeof r[key] !== "number" ||
@@ -46,10 +56,14 @@ export function validateAnalysis(value: unknown): ReceiptAnalysis {
       throw new Error("The AI returned invalid amounts.");
   if (Number(r.confidence) > 100 || !CATEGORIES.includes(String(r.category)))
     throw new Error("The AI returned invalid receipt metadata.");
+  // An empty date is permitted for an unreadable/missing date; other dates
+  // must be real calendar dates. The form separately checks before saving.
   if (r.purchase_date !== "" && !isValidDate(String(r.purchase_date)))
     throw new Error("The AI returned an invalid date.");
   return r as ReceiptAnalysis;
 }
+// These helpers also support manual entry. Round-tripping the date rejects
+// impossible dates that JavaScript might otherwise roll into the next month.
 export function isValidDate(value: string) {
   return (
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
